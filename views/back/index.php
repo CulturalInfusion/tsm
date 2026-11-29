@@ -1,7 +1,7 @@
 <link href="<?php echo plugin_dir_url(__DIR__ . '/../../tsm.php') . 'assets/css/style.css'?>" rel="stylesheet" type="text/css" />
 <div>
     <br>
-    <a class="button button-primary btn-tsm" target="_blank" onclick="return confirmAction();" href="<?php echo $this->admin_base_url_of_plugin . '&task=export' ?>">Export list</a>
+    <a class="button button-primary btn-tsm" target="_blank" onclick="return confirmAction();" href="<?php echo esc_url(wp_nonce_url($this->admin_base_url_of_plugin . '&task=export', 'tsm_export')) ?>">Export list</a>
     <br>
     <table class="widefat fixed" cellspacing="0">
         <thead>

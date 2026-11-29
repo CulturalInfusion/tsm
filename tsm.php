@@ -9,7 +9,7 @@
  * @wordpress-plugin
  * Plugin Name:       Teacher's Students Management
  * Description:       Teacher's students management.
- * Version:           2.0.1
+ * Version:           2.1.0
  * Author:            Mohsen Sadeghzade
  * Author URI:        https://techiefor.fun/
  * License:           GPL-2.0+
@@ -214,6 +214,11 @@ function export_list_to_csv()
         isset($_GET['task']) &&
         $_GET['task'] == 'export'
     ) {
+        if (!current_user_can('manage_options')) {
+            wp_die('Sorry, you are not allowed to export this list.', 403);
+        }
+        check_admin_referer('tsm_export');
+
         header('Expires: Tue, 03 Jul 2001 06:00:00 GMT');
         header('Cache-Control: max-age=0, no-cache, must-revalidate, proxy-revalidate');
         header('Last-Modified: {' . gmdate('D, d M Y H:i:s') . '} GMT');
@@ -331,25 +336,25 @@ function report_shortcode($atts, $content = null)
         if (!is_null($report) && count($report) > 0) {
             $field_pre_key = 'tsm_report_field_';
             $original_query = $query = stripslashes($report[0]->query);
-            $filters = explode(',', $report[0]->filters);
+            $filters = array_filter(array_map('trim', explode(',', $report[0]->filters)), 'strlen');
+            $quote_column = function ($column) {
+                return '`' . str_replace('`', '``', $column) . '`';
+            };
             if (
                 isset($_GET['tsm_report_action']) &&
                 isset($_GET['tsm_report_id']) &&
                 $_GET['tsm_report_id'] == $report_ID
             ) {
-                $i = 0;
-                $query_condition = '';
-                foreach (array_keys($_GET) as $getIndex) {
-                    if (strpos($getIndex, $field_pre_key) !== false && !empty($_GET[$getIndex])) {
-                        if ($i > 0) {
-                            $query_condition .= ' AND ';
-                        }
-                        $query_condition .= 'WHERE s.' . esc_sql(substr($getIndex, strlen($field_pre_key))) . '="' . esc_sql($_GET[$getIndex]) . '"';
-                        $i++;
+                // Only filter on columns the admin saved for this report, never on request keys
+                $conditions = array();
+                foreach ($filters as $filter) {
+                    $field = $field_pre_key . $filter;
+                    if (isset($_GET[$field]) && is_string($_GET[$field]) && $_GET[$field] !== '') {
+                        $conditions[] = 's.' . $quote_column($filter) . ' = ' . $wpdb->prepare('%s', wp_unslash($_GET[$field]));
                     }
                 }
-                if ($i > 0) {
-                    $query = 'SELECT s.* FROM (' . $query . ') AS s ' . $query_condition;
+                if (count($conditions) > 0) {
+                    $query = 'SELECT s.* FROM (' . $query . ') AS s WHERE ' . implode(' AND ', $conditions);
                 }
             }
             $records = $wpdb->get_results($query, ARRAY_A);
@@ -398,16 +403,16 @@ function report_shortcode($atts, $content = null)
             // prepare select box for each filter
             $filtersInHtml = '';
             foreach ($filters as $key => $filter) {
-                $filter_values = $wpdb->get_results("SELECT DISTINCT s." . $filter . " FROM (" . $original_query . ") AS s", ARRAY_A);
-                if (count($filter_values) > 0) {
-                    $filtersInHtml .= "<label>" . $filter . "</label><select name='" . $field_pre_key . $filter . "' style='margin-right: 10px;'>
+                $filter_values = $wpdb->get_results("SELECT DISTINCT s." . $quote_column($filter) . " FROM (" . $original_query . ") AS s", ARRAY_A);
+                if (is_array($filter_values) && count($filter_values) > 0) {
+                    $filtersInHtml .= "<label>" . esc_html($filter) . "</label><select name='" . esc_attr($field_pre_key . $filter) . "' style='margin-right: 10px;'>
                     <option value=''>...</option>
                     ";
                     foreach ($filter_values as $value) {
                         if (empty($value[$filter])) {
                             continue;
                         }
-                        $filtersInHtml .= "<option value='" . $value[$filter] . "'>" . $value[$filter] . "</option>";
+                        $filtersInHtml .= "<option value='" . esc_attr($value[$filter]) . "'>" . esc_html($value[$filter]) . "</option>";
                     }
                     $filtersInHtml .= "</select>";
                 }
@@ -436,7 +441,7 @@ function report_shortcode($atts, $content = null)
                             <thead>
                                 <tr>";
                 foreach ($columns as $column) {
-                    $return .= "<th>" . $column . "</th>";
+                    $return .= "<th>" . esc_html($column) . "</th>";
                 }
                 $return .= "
                                 </tr>
@@ -445,7 +450,7 @@ function report_shortcode($atts, $content = null)
                 foreach ($records as $record) {
                     $return .= "<tr>";
                     foreach ($columns as $column) {
-                        $return .= "<td>" . $record[$column] . "</td>";
+                        $return .= "<td>" . wp_kses_post($record[$column]) . "</td>";
                     }
                     $return .= "</tr>";
                 }
