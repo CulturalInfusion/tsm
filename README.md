@@ -19,6 +19,8 @@ and instead of `80` you can set any number.
 
 `URL/wp-content/plugins/tsm/api/user.php?username=USERNAME`
 
+The caller must be logged in, and can only query themselves, their own students (teachers) or any user (admins).
+
 - To use import from `Google Classroom` feature:
 
 From `https://developers.google.com/classroom/quickstart/php` Enable Classroom API and then set OAuth credentials, set `Web Server` and callback `URL/PAGE?page=tsm-front&task=set-google-auth-code` (in addition to `URL`, replace `PAGE` with path to the page which holds tsm shortcode like `teachers-dashboard`) then download `credentials.js` and copy content of it as JSON string into the settings of plugin. **Please note if it asks for verification proceed with [link](https://console.cloud.google.com/apis/credentials/consent)**

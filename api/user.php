@@ -9,6 +9,10 @@ if (isset($_GET['username'])) {
     require_once(__DIR__ . '/../../../../wp-load.php');
     require_once(__DIR__ . '/../helpers/Helper.php');
 
+    if (!is_user_logged_in()) {
+        tsm_api_error(401, 'Authentication required.');
+    }
+
     $is_teacher = false;
     $teacher_ID = '';
     $teacher_username = '';
@@ -16,6 +20,10 @@ if (isset($_GET['username'])) {
     $helper = new Helper();
     $user = get_user_by('login', $username);
     if ($user) {
+        if (!tsm_api_can_view_user($helper, $user)) {
+            tsm_api_error(403, 'You are not allowed to view this user.');
+        }
+
         $roles = $user->roles;
         if (count($roles) > 0 && count(array_intersect($helper::get_teacher_roles(), $roles)) > 0) {
             $is_teacher = true;
@@ -47,10 +55,32 @@ if (isset($_GET['username'])) {
         } else if (count($roles) > 0 && count(array_intersect($helper::get_student_roles(), $roles)) > 0) {
             $output['info'] = get_student_api_output($helper, $user->ID);
         }
-        
+
         header('Content-Type: application/json');
         echo json_encode($output, true);
     }
+}
+
+/**
+ * Allow the user themselves, their teacher, or an admin.
+ */
+function tsm_api_can_view_user($helper, $user)
+{
+    global $wpdb;
+    $current_user_ID = get_current_user_id();
+    if ($current_user_ID === (int) $user->ID || current_user_can('list_users')) {
+        return true;
+    }
+    $query = "SELECT COUNT(*) FROM $helper->table WHERE `teacher_ID` = %d AND `student_ID` = %d";
+    return (int) $wpdb->get_var($wpdb->prepare($query, $current_user_ID, $user->ID)) > 0;
+}
+
+function tsm_api_error($status, $message)
+{
+    status_header($status);
+    header('Content-Type: application/json');
+    echo json_encode(['error' => $message]);
+    exit;
 }
 
 function get_student_api_output($helper, $student_ID)
